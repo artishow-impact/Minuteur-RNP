@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}[hidden]{display:none!important}</style>
+</head>
+<body>
+<title>Mon minuteur fractionné</title>
+<meta name="claude:search" content="Minuteur d'intervalles (HIIT, Tabata, circuit) où l'on tape ses propres exercices, règle préparation, travail, repos et cycles, enchaîne plusieurs séries et suit la séance avec des bips.">
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Minuteur">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;600&display=swap">
+<style>
+/* Une colonne pensée pour le téléphone : réglages, puis séance plein écran. Orange = travail, bleu = repos. */
+:root{--bg:#edf0f3;--card:#fff;--ink:#12202c;--muted:#4b5a68;--line:#d3dae1;--work:#c2410c;--on-work:#fff;--rest:#1760a8;--work-bg:#fde4d5;--rest-bg:#d8e7f6;--d:'Barlow Condensed','Avenir Next Condensed','Arial Narrow',sans-serif;--b:'Barlow',system-ui,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0d1620;--card:#15222f;--ink:#e9eef3;--muted:#a3b2c1;--line:#2c4156;--work:#ff8a4c;--on-work:#1a0e06;--rest:#5aa9f0;--work-bg:#351b0d;--rest-bg:#0e2740;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0d1620;--card:#15222f;--ink:#e9eef3;--muted:#a3b2c1;--line:#2c4156;--work:#ff8a4c;--on-work:#1a0e06;--rest:#5aa9f0;--work-bg:#351b0d;--rest-bg:#0e2740;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--ink);font:16px/1.4 var(--b);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body[data-p="work"]{background:var(--work-bg);--phase:var(--work)}
+body[data-p="rest"]{background:var(--rest-bg);--phase:var(--rest)}
+body[data-p="prep"]{--phase:var(--ink)}
+.app{max-width:520px;height:100%;margin:0 auto;display:flex;flex-direction:column;padding-block:12px;min-height:0}
+.scroll{flex:1;min-height:0;overflow-y:auto}
+h1{font:800 40px/1 var(--d);text-transform:uppercase;margin:4px 0 14px}
+.card{background:var(--card);border:1.5px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.head{display:flex;gap:6px;align-items:center;margin-bottom:10px}
+.head input{flex:1;min-width:0;font:800 22px var(--d);text-transform:uppercase}
+input,textarea{color:var(--ink);background:var(--bg);border:1.5px solid var(--line);border-radius:8px;padding:8px 10px;font:600 16px var(--b);max-width:100%}
+textarea{width:100%;resize:vertical;font-weight:400}
+label{display:block;font-size:13px;color:var(--muted);margin-bottom:4px}
+button{font:600 15px var(--b);color:var(--ink);background:transparent;border:1.5px solid var(--line);border-radius:10px;min-height:40px;min-width:40px;cursor:pointer;touch-action:manipulation}
+button:disabled{opacity:.35}
+:focus-visible{outline:3px solid var(--rest);outline-offset:2px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-top:10px}
+.row>span{font-weight:600}
+.step{display:flex;align-items:center;gap:6px}
+.step button{width:44px;height:44px;font-size:22px}
+.step input{width:72px;text-align:center;font-variant-numeric:tabular-nums}
+.wide{width:100%;margin-bottom:12px;border-style:dashed}
+.total{text-align:center;color:var(--muted);margin:8px 0}
+.cta{width:100%;height:62px;border:0;border-radius:14px;background:var(--work);color:var(--on-work);font:800 25px var(--d);text-transform:uppercase;letter-spacing:.05em}
+#run{text-align:center}
+.mid{flex:1;min-height:0;overflow:auto;display:flex;flex-direction:column;justify-content:safe center;gap:8px}
+#phase{font:800 34px var(--d);text-transform:uppercase;letter-spacing:.12em;color:var(--phase)}
+#time{font:800 clamp(96px,min(42vw,26vh),210px)/1 var(--d);font-variant-numeric:tabular-nums}
+#name{font:800 clamp(32px,10vw,48px)/1.05 var(--d);text-transform:uppercase;overflow-wrap:anywhere}
+.muted{color:var(--muted)}
+.bar{height:10px;background:var(--line);border-radius:5px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--phase)}
+.ctrl{display:flex;gap:10px;margin-top:14px}
+.ctrl button{flex:1;height:64px;border-color:var(--ink)}
+#pause{flex:1.6;background:var(--ink);color:var(--bg)}
+</style>
+
+<div class="app" id="setup">
+  <div class="scroll">
+    <h1>Mon minuteur</h1>
+    <button class="wide" id="preset">Charger ma séance 9 min</button>
+    <div class="card" id="general"></div>
+    <div id="blocks"></div>
+    <button class="wide" id="add">+ Ajouter une série</button>
+    <div class="row" style="margin:0 0 8px"><button id="sound"></button><button id="test">Tester le bip</button></div>
+  </div>
+  <p class="total" id="total"></p>
+  <button class="cta" id="start">Démarrer</button>
+</div>
+
+<div class="app" id="run" hidden>
+  <div class="row" style="margin:0"><button id="quit">Quitter</button><span class="muted" id="where"></span></div>
+  <div class="mid">
+    <div id="phase"></div>
+    <div id="time" role="timer"></div>
+    <div id="name"></div>
+    <div class="muted" id="next"></div>
+  </div>
+  <p class="muted" id="left"></p>
+  <div class="bar"><i id="prog"></i></div>
+  <div class="ctrl"><button id="prev">Précédent</button><button id="pause">Pause</button><button id="skip">Suivant</button></div>
+</div>
+
+<script>
+const $=id=>document.getElementById(id);
+const KEY='minuteur-v1';
+const block=n=>({name:'Série '+n,ex:'',work:40,rest:20,cycles:3});
+let S={prep:10,gap:60,sound:true,blocks:[{name:'Série 1',ex:'Squats\nPompes\nGainage\nFentes',work:40,rest:20,cycles:2}]};
+try{const x=JSON.parse(localStorage.getItem(KEY));if(x&&Array.isArray(x.blocks)&&x.blocks.length)S=x}catch(e){}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}};
+const test=n=>({name:n,ex:'Test Pied droit\nTest Pied gauche',work:15,rest:5,cycles:1});
+const exo=n=>({name:n,ex:'Marche avant / arrière\nFente latérale\nFente avant\nSauts latéraux',work:20,rest:10,cycles:1});
+const preset=()=>({prep:10,gap:10,sound:S.sound,blocks:[test('Test'),exo('Exo 1'),test('Re-test 1'),exo('Exo 2'),test('Re-test 2'),exo('Exo 3'),test('Re-test 3')]});
+const fmt=s=>Math.floor(s/60)+':'+String(s%60).padStart(2,'0');
+
+function build(c){
+  const q=[];
+  if(c.prep>0)q.push({p:'prep',d:c.prep,name:'',where:'Préparation'});
+  c.blocks.forEach((b,i)=>{
+    let ex=b.ex.split('\n').map(s=>s.trim()).filter(Boolean);
+    if(!ex.length)ex=[b.name||'Exercice'];
+    if(i>0&&c.gap>0)q.push({p:'rest',d:c.gap,name:'',where:'Pause entre séries'});
+    for(let k=0;k<b.cycles;k++)ex.forEach((e,j)=>{
+      const where=(b.name||'Série '+(i+1))+' · cycle '+(k+1)+'/'+b.cycles;
+      q.push({p:'work',d:b.work,name:e,where});
+      const last=k===b.cycles-1&&j===ex.length-1;
+      if(!last&&b.rest>0)q.push({p:'rest',d:b.rest,name:'',where});
+    });
+  });
+  return q;
+}
+const sum=q=>q.reduce((a,s)=>a+s.d,0);
+
+function stepper(label,obj,key,min,max,inc){
+  const row=document.createElement('div');row.className='row';
+  row.innerHTML='<span></span><div class="step"><button type="button">−</button><input inputmode="numeric"><button type="button">+</button></div>';
+  row.firstChild.textContent=label;
+  const [minus,input,plus]=row.lastChild.children;
+  minus.ariaLabel='Diminuer '+label;plus.ariaLabel='Augmenter '+label;input.ariaLabel=label;
+  input.value=obj[key];
+  const set=v=>{obj[key]=Math.min(max,Math.max(min,Math.round(v)||0));save();total()};
+  input.oninput=()=>set(+input.value);
+  input.onchange=()=>input.value=obj[key];
+  minus.onclick=()=>{set(obj[key]-inc);input.value=obj[key]};
+  plus.onclick=()=>{set(obj[key]+inc);input.value=obj[key]};
+  return row;
+}
+function total(){$('total').textContent='Durée totale : '+fmt(sum(build(S)))}
+function render(){
+  $('general').replaceChildren(stepper('Préparation (s)',S,'prep',0,600,5),stepper('Pause entre séries (s)',S,'gap',0,600,5));
+  $('blocks').replaceChildren(...S.blocks.map((b,i)=>{
+    const c=document.createElement('div');c.className='card';
+    c.innerHTML='<div class="head"><input aria-label="Nom de la série"><button data-a="up" aria-label="Monter">↑</button><button data-a="copy">Copier</button><button data-a="del" aria-label="Supprimer">✕</button></div><label>Exercices, un par ligne</label><textarea rows="4" placeholder="Squats&#10;Pompes&#10;Gainage"></textarea>';
+    const name=c.querySelector('input'),ta=c.querySelector('textarea');
+    ta.id='ex'+i;c.querySelector('label').htmlFor=ta.id;name.id='nom'+i;
+    name.value=b.name;ta.value=b.ex;
+    name.oninput=()=>{b.name=name.value;save()};
+    ta.oninput=()=>{b.ex=ta.value;save();total()};
+    const btn=a=>c.querySelector('[data-a="'+a+'"]');
+    btn('up').disabled=i===0;btn('del').disabled=S.blocks.length===1;
+    btn('up').onclick=()=>{S.blocks.splice(i-1,0,S.blocks.splice(i,1)[0]);save();render()};
+    btn('copy').onclick=()=>{S.blocks.splice(i+1,0,{...b,name:'Série '+(S.blocks.length+1)});save();render()};
+    let armed=false;
+    btn('del').onclick=e=>{if(!armed){armed=true;e.target.textContent='Sûr ?';setTimeout(()=>{armed=false;e.target.textContent='✕'},3000);return}S.blocks.splice(i,1);save();render()};
+    c.append(stepper('Travail (s)',b,'work',5,3600,5),stepper('Repos (s)',b,'rest',0,600,5),stepper('Cycles',b,'cycles',1,99,1));
+    return c;
+  }));
+  $('sound').textContent='Bips : '+(S.sound?'activés':'coupés');
+  total();
+}
+
+let ac;
+function audio(){
+  try{
+    if(navigator.audioSession)navigator.audioSession.type='playback';
+    ac=ac||new (window.AudioContext||window.webkitAudioContext)();
+    if(ac.state!=='running')ac.resume();
+  }catch(e){}
+}
+function beep(freq,dur,delay=0){
+  if(!S.sound||!ac)return;
+  const t=ac.currentTime+delay,o=ac.createOscillator(),g=ac.createGain();
+  o.type='square';o.frequency.value=freq;
+  g.gain.setValueAtTime(.25,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);
+  o.connect(g).connect(ac.destination);o.start(t);o.stop(t+dur);
+}
+const cue=p=>{if(p==='work')beep(1320,.6);else if(p==='rest')beep(520,.6);else if(p==='end')[0,.25,.5].forEach((d,i)=>beep(880+i*220,i===2?.8:.2,d))};
+
+let Q=[],i=0,end=0,remain=0,paused=false,timer=null,lastSec=0,lock=null;
+const wake=async()=>{try{lock=await navigator.wakeLock.request('screen')}catch(e){}};
+function go(n){
+  if(n>=Q.length)return finish();
+  i=Math.max(0,n);remain=Q[i].d*1000;end=Date.now()+remain;lastSec=Q[i].d;
+  cue(Q[i].p);show();
+}
+function show(){
+  const s=Q[i],sec=Math.ceil(remain/1000);
+  document.body.dataset.p=s.p;
+  $('phase').textContent={prep:'Préparez-vous',work:'Travail',rest:'Repos'}[s.p];
+  $('time').textContent=sec>=60?fmt(sec):sec;
+  const nx=Q.slice(i+1).find(x=>x.p==='work');
+  $('name').textContent=s.p==='work'?s.name:(nx?nx.name:'');
+  $('next').textContent=s.p==='work'?(nx?'Ensuite : '+nx.name:'Dernier effort'):'À venir';
+  $('where').textContent=s.p==='work'?s.where:(s.p==='rest'&&nx?nx.where:s.where);
+  const rest=sec+sum(Q.slice(i+1));
+  $('left').textContent='Temps restant : '+fmt(rest);
+  $('prog').style.width=100*(1-rest/sum(Q))+'%';
+}
+function tick(){
+  if(paused)return;
+  remain=end-Date.now();
+  if(remain<=0)return go(i+1);
+  const sec=Math.ceil(remain/1000);
+  if(sec!==lastSec){lastSec=sec;if(sec<=3)beep(880,.15);show()}
+}
+function setPause(v){
+  if(v===paused)return;
+  paused=v;
+  if(v)remain=end-Date.now();else{audio();end=Date.now()+remain}
+  $('pause').textContent=v?'Reprendre':'Pause';
+}
+function finish(){
+  clearInterval(timer);timer=null;cue('end');
+  document.body.dataset.p='prep';
+  $('phase').textContent='Terminé';$('time').textContent=fmt(sum(Q));$('name').textContent='Bravo !';
+  $('next').textContent='';$('left').textContent='';$('where').textContent='';$('prog').style.width='100%';
+  $('pause').disabled=$('skip').disabled=$('prev').disabled=true;
+  lock&&lock.release().catch(()=>{});
+}
+$('start').onclick=()=>{
+  audio();Q=build(S);paused=false;$('pause').textContent='Pause';
+  $('pause').disabled=$('skip').disabled=$('prev').disabled=false;
+  $('setup').hidden=true;$('run').hidden=false;
+  wake();go(0);timer=setInterval(tick,100);
+};
+let quitArmed=0;
+$('quit').onclick=()=>{
+  if(timer&&Date.now()-quitArmed>3000){quitArmed=Date.now();$('quit').textContent='Confirmer ?';setTimeout(()=>$('quit').textContent='Quitter',3000);return}
+  clearInterval(timer);timer=null;quitArmed=0;$('quit').textContent='Quitter';
+  lock&&lock.release().catch(()=>{});
+  delete document.body.dataset.p;$('run').hidden=true;$('setup').hidden=false;
+};
+$('pause').onclick=()=>setPause(!paused);
+$('skip').onclick=()=>{setPause(false);go(i+1)};
+$('prev').onclick=()=>{setPause(false);go(Q[i].d*1000-remain>2000?i:i-1)};
+let presetTimer;
+$('preset').onclick=e=>{
+  const b=e.currentTarget,label='Charger ma séance 9 min',done=t=>{clearTimeout(presetTimer);b.textContent=t;presetTimer=setTimeout(()=>{b.textContent=label},3000)};
+  if(b.textContent!=='Toucher encore pour remplacer'&&JSON.stringify(S)!==JSON.stringify(preset()))return done('Toucher encore pour remplacer');
+  S=preset();save();render();done('Séance chargée');
+};
+$('add').onclick=()=>{S.blocks.push(block(S.blocks.length+1));save();render()};
+$('sound').onclick=()=>{S.sound=!S.sound;save();render()};
+$('test').onclick=()=>{audio();cue('end')};
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&timer){wake();audio()}});
+render();
+</script>
+</body>
+</html>
